@@ -1,2 +1,4 @@
 .build/
 HostsSwap.app/
+*.zip
+.DS_Store
