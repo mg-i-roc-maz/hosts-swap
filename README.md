@@ -2,7 +2,17 @@
 
 App per la barra dei menu di macOS (13+) per gestire `/etc/hosts` con più profili.
 
-## Installazione
+## Scarica
+
+Per Mac Apple Silicon (M1 o successivi), macOS 13+:
+[**HostsSwap-arm64.zip**](https://github.com/mg-i-roc-maz/hosts-swap/releases/latest/download/HostsSwap-arm64.zip)
+
+1. Apri lo zip e sposta `HostsSwap.app` in Applicazioni.
+2. L'app non è notarizzata da Apple, quindi al primo avvio macOS la blocca: vai in
+   **Impostazioni di Sistema → Privacy e sicurezza → Apri comunque**.
+   In alternativa, dal Terminale: `xattr -dr com.apple.quarantine /Applications/HostsSwap.app`
+
+## Compilare dai sorgenti
 
     xcode-select --install   # solo se non hai già gli strumenti Apple
     bash build.sh
