@@ -181,18 +181,18 @@ struct EditorBar: View {
                 let item = NSMenuItem()
                 item.tag = NSTextFinder.Action.showFindInterface.rawValue
                 NSApp.sendAction(#selector(NSResponder.performTextFinderAction(_:)), to: nil, from: item)
-            } label: { Label("Cerca (⌘F)", systemImage: "magnifyingglass") }
+            } label: { Label(L("Cerca (⌘F)", "Find (⌘F)"), systemImage: "magnifyingglass") }
             Button {
                 NSApp.sendAction(#selector(HostsNSTextView.toggleComment(_:)), to: nil, from: nil)
-            } label: { Label("Commenta (⌘/)", systemImage: "number") }
+            } label: { Label(L("Commenta (⌘/)", "Comment (⌘/)"), systemImage: "number") }
             Spacer()
             Button { panel.showComments.toggle() } label: {
-                Label("Commenti (\(comments.count))", systemImage: "text.bubble")
+                Label(L("Commenti (\(comments.count))", "Comments (\(comments.count))"), systemImage: "text.bubble")
             }
             .popover(isPresented: $panel.showComments) {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 6) {
-                        if comments.isEmpty { Text("Nessun commento") }
+                        if comments.isEmpty { Text(L("Nessun commento", "No comments")) }
                         ForEach(comments, id: \.line) { comment in
                             Button {
                                 scrollToLine = comment.line

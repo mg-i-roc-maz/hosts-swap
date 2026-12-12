@@ -21,7 +21,7 @@ struct StatusView: View {
                 .buttonStyle(.plain)
             }
             if store.problems.count > 4 {
-                Text("…e altri \(store.problems.count - 4) problemi").foregroundColor(.red)
+                Text(L("…e altri \(store.problems.count - 4) problemi", "…and \(store.problems.count - 4) more problems")).foregroundColor(.red)
             }
             ForEach(Array(store.warnings.prefix(3)), id: \.self) {
                 Label($0, systemImage: "exclamationmark.triangle").foregroundColor(.orange)
@@ -47,8 +47,8 @@ struct EditorView: View {
         NavigationSplitView {
             List(selection: $store.selection) {
               if store.query.isEmpty {
-                Label("Sistema (default)", systemImage: "lock").tag(Selection.system)
-                Section("Profili") {
+                Label(L("Sistema (default)", "System (default)"), systemImage: "lock").tag(Selection.system)
+                Section(L("Profili", "Profiles")) {
                     ForEach($store.profiles) { $profile in
                         HStack(spacing: 8) {
                             Toggle(profile.name, isOn: Binding(
@@ -64,11 +64,11 @@ struct EditorView: View {
                     .onMove { store.profiles.move(fromOffsets: $0, toOffset: $1) }
                 }
               } else {
-                Section("Risultati: \(store.hits.count)") {
+                Section(L("Risultati: \(store.hits.count)", "Results: \(store.hits.count)")) {
                     ForEach(store.hits) { hit in
                         Button { store.show(hit) } label: {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("\(hit.name), riga \(hit.line)")
+                                Text(L("\(hit.name), riga \(hit.line)", "\(hit.name), line \(hit.line)"))
                                     .font(.caption)
                                     .foregroundColor(.secondary)
                                 Text(hit.text)
@@ -85,7 +85,7 @@ struct EditorView: View {
             .safeAreaInset(edge: .top) {
                 HStack {
                     Image(systemName: "magnifyingglass").foregroundColor(.secondary)
-                    TextField("Cerca in tutti i profili", text: $store.query)
+                    TextField(L("Cerca in tutti i profili", "Search all profiles"), text: $store.query)
                         .textFieldStyle(.roundedBorder)
                     if !store.query.isEmpty {
                         Button { store.query = "" } label: { Image(systemName: "xmark.circle.fill") }
@@ -98,8 +98,8 @@ struct EditorView: View {
             .safeAreaInset(edge: .bottom) {
                 VStack(spacing: 0) {
                 HStack {
-                    Button { store.addProfile() } label: { Label("Nuovo", systemImage: "plus") }
-                    Button("Importa") { store.importProfile() }
+                    Button { store.addProfile() } label: { Label(L("Nuovo", "New"), systemImage: "plus") }
+                    Button(L("Importa", "Import")) { store.importProfile() }
                     Button("Host…") { openQuickAdd() }
                     Spacer()
                 }
@@ -120,11 +120,11 @@ struct EditorView: View {
                     .padding(.horizontal, 16)
                     .padding(.top, 6)
                 HStack {
-                    Text(store.hasChanges ? "Modifiche da applicare" : "Tutto applicato")
+                    Text(store.hasChanges ? L("Modifiche da applicare", "Changes to apply") : L("Tutto applicato", "All applied"))
                         .font(.caption)
                         .foregroundColor(.secondary)
                     Spacer()
-                    Button("Applica") { store.apply() }
+                    Button(L("Applica", "Apply")) { store.apply() }
                         .buttonStyle(.borderedProminent)
                         .keyboardShortcut("s")
                         .disabled(!store.hasChanges || !store.problems.isEmpty)
@@ -134,12 +134,12 @@ struct EditorView: View {
             }
         }
         .confirmationDialog(
-            "Eliminare il profilo?",
+            L("Eliminare il profilo?", "Delete this profile?"),
             isPresented: Binding(get: { store.pendingDelete != nil },
                                  set: { if !$0 { store.pendingDelete = nil } }),
             presenting: store.pendingDelete
         ) { profile in
-            Button("Elimina \(profile.name)", role: .destructive) { store.delete(profile) }
+            Button(L("Elimina \(profile.name)", "Delete \(profile.name)"), role: .destructive) { store.delete(profile) }
         }
         .onAppear { store.reload() }
     }
@@ -148,7 +148,7 @@ struct EditorView: View {
         if case .profile(let id)? = store.selection,
            let profile = store.profiles.first(where: { $0.id == id }) {
             HStack {
-                TextField("Nome", text: binding(id, \.name, fallback: ""))
+                TextField(L("Nome", "Name"), text: binding(id, \.name, fallback: ""))
                     .textFieldStyle(.plain)
                     .font(.title3.bold())
                 Button(role: .destructive) { store.pendingDelete = profile } label: {
@@ -163,10 +163,10 @@ struct EditorView: View {
             HostsTextView(text: binding(id, \.content, fallback: ""), scrollToLine: $store.scrollToLine).id(id)
         } else {
             HStack {
-                Text("Righe di sistema, fuori dai profili").font(.title3.bold())
+                Text(L("Righe di sistema, fuori dai profili", "System lines, outside profiles")).font(.title3.bold())
                 Spacer()
                 if store.baseDraft != nil {
-                    Button("Scarta modifiche") { store.baseDraft = nil; store.reload() }
+                    Button(L("Scarta modifiche", "Discard changes")) { store.baseDraft = nil; store.reload() }
                 }
             }
             .padding(.horizontal, 16)

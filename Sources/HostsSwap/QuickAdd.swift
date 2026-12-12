@@ -1,3 +1,4 @@
+import HostsCore
 import AppKit
 import SwiftUI
 
@@ -27,17 +28,17 @@ struct QuickAddView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            TextField("Nome host, es. api.esempio.test", text: $form.host)
-            TextField("Indirizzo IP", text: $form.address)
-            Toggle("Temporaneo (fino al prossimo riavvio)", isOn: $form.temporary)
+            TextField(L("Nome host, es. api.esempio.test", "Host name, e.g. api.example.test"), text: $form.host)
+            TextField(L("Indirizzo IP", "IP address"), text: $form.address)
+            Toggle(L("Temporaneo (fino al prossimo riavvio)", "Temporary (until next restart)"), isOn: $form.temporary)
             if form.temporary {
-                Text("Va nelle righe di sistema ed è attivo subito.")
+                Text(L("Va nelle righe di sistema ed è attivo subito.", "Goes into the system lines and is active right away."))
                     .font(.caption).foregroundColor(.secondary)
             } else {
-                Picker("Aggiungi a", selection: $form.target) {
-                    Text("Sistema (default)").tag(Selection.system)
+                Picker(L("Aggiungi a", "Add to"), selection: $form.target) {
+                    Text(L("Sistema (default)", "System (default)")).tag(Selection.system)
                     ForEach(store.profiles) { profile in
-                        Text(profile.enabled ? "\(profile.name) (attivo)" : profile.name)
+                        Text(profile.enabled ? L("\(profile.name) (attivo)", "\(profile.name) (active)") : profile.name)
                             .tag(Selection.profile(profile.id))
                     }
                 }
@@ -48,9 +49,9 @@ struct QuickAddView: View {
             }
             HStack {
                 Spacer()
-                Button("Annulla") { NSApp.keyWindow?.close() }
+                Button(L("Annulla", "Cancel")) { NSApp.keyWindow?.close() }
                     .keyboardShortcut(.cancelAction)
-                Button("Aggiungi", action: add)
+                Button(L("Aggiungi", "Add"), action: add)
                     .keyboardShortcut(.defaultAction)
                     .disabled(form.host.trimmingCharacters(in: .whitespaces).isEmpty)
             }

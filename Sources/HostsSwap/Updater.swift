@@ -1,3 +1,4 @@
+import HostsCore
 import AppKit
 
 /// Controlla una volta al giorno l'ultima release su GitHub e, su richiesta, la installa.
@@ -57,7 +58,7 @@ final class Updater: ObservableObject {
                     state = manual ? .upToDate : .idle
                 }
             } catch {
-                state = manual ? .failed("Controllo non riuscito") : .idle
+                state = manual ? .failed(L("Controllo non riuscito", "Update check failed")) : .idle
             }
         }
     }
@@ -96,7 +97,7 @@ final class Updater: ObservableObject {
                 try await Task.detached { try Self.replace(target, with: file, version: release.version) }.value
                 try Self.relaunch(target)
             } catch {
-                state = .failed("Installazione non riuscita: scarica a mano")
+                state = .failed(L("Installazione non riuscita: scarica a mano", "Install failed: download manually"))
                 NSWorkspace.shared.open(Self.releasesPage)
             }
         }

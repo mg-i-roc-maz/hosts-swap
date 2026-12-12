@@ -1,3 +1,4 @@
+import HostsCore
 import AppKit
 
 /// Icona della barra dei menu: una H in un riquadro.
@@ -46,9 +47,9 @@ enum MenuIcon {
         }
         image.isTemplate = true   // si adatta da sola a barra chiara e scura
         image.accessibilityDescription =
-            (active ? "HostsSwap, profilo attivo" : "HostsSwap, nessun profilo attivo")
-            + (pending ? ", modifiche da applicare" : "")
-            + (update ? ", aggiornamento disponibile" : "")
+            (active ? L("HostsSwap, profilo attivo", "HostsSwap, profile active") : L("HostsSwap, nessun profilo attivo", "HostsSwap, no active profile"))
+            + (pending ? L(", modifiche da applicare", ", changes to apply") : "")
+            + (update ? L(", aggiornamento disponibile", ", update available") : "")
         return image
     }
 }

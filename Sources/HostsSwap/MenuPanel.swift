@@ -1,3 +1,4 @@
+import HostsCore
 import AppKit
 import Combine
 import SwiftUI
@@ -51,7 +52,7 @@ final class MenuRow: NSView {
         icon.isHidden = busy
         tint = color
         if busy { spinner.startAnimation(nil) } else { spinner.stopAnimation(nil) }
-        setAccessibilityLabel(symbol == "checkmark" ? "\(title), attivo" : title)
+        setAccessibilityLabel(symbol == "checkmark" ? L("\(title), attivo", "\(title), active") : title)
         paint()
     }
 
@@ -174,12 +175,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let status = note("")
         refreshers.append { [unowned self] in
             status.title = store.appliedNames.isEmpty
-                ? "Attivo solo il file di sistema (default)"
-                : "Profili attivi: \(store.appliedNames.sorted().joined(separator: ", "))"
+                ? L("Attivo solo il file di sistema (default)", "Only the system file is active (default)")
+                : L("Profili attivi: \(store.appliedNames.sorted().joined(separator: ", "))", "Active profiles: \(store.appliedNames.sorted().joined(separator: ", "))")
         }
         menu.addItem(.separator())
 
-        if store.profiles.isEmpty { _ = note("Nessun profilo") }
+        if store.profiles.isEmpty { _ = note(L("Nessun profilo", "No profiles")) }
         for profile in store.profiles {
             let id = profile.id
             row({ [unowned self] in
@@ -201,46 +202,46 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
         if !store.authorized {
-            item("Autorizza…") { [unowned self] in store.authorize() }
+            item(L("Autorizza…", "Authorize…")) { [unowned self] in store.authorize() }
         }
         if store.hasChanges {
-            item("Applica modifiche dell'editor") { [unowned self] in store.apply() }
+            item(L("Applica modifiche dell'editor", "Apply editor changes")) { [unowned self] in store.apply() }
                 .isEnabled = store.problems.isEmpty
         }
-        item("Aggiungi host…", key: "n") { [unowned self] in openQuickAdd() }
+        item(L("Aggiungi host…", "Add host…"), key: "n") { [unowned self] in openQuickAdd() }
         if store.temporaryCount > 0 {
-            item("Rimuovi host temporanei (\(store.temporaryCount))") { [unowned self] in store.removeTemporary() }
+            item(L("Rimuovi host temporanei (\(store.temporaryCount))", "Remove temporary hosts (\(store.temporaryCount))")) { [unowned self] in store.removeTemporary() }
         }
         row({ [unowned self] in whenAuthorized { self.store.flushDNS() } },
             update: { [unowned self] view in
                 switch store.flushState {
-                case .idle: view.set("Svuota cache DNS")
-                case .working: view.set("Svuoto la cache DNS…", busy: true)
-                case .done: view.set("Cache DNS svuotata", symbol: "checkmark.circle.fill", color: .systemGreen)
+                case .idle: view.set(L("Svuota cache DNS", "Flush DNS cache"))
+                case .working: view.set(L("Svuoto la cache DNS…", "Flushing DNS cache…"), busy: true)
+                case .done: view.set(L("Cache DNS svuotata", "DNS cache flushed"), symbol: "checkmark.circle.fill", color: .systemGreen)
                 }
             })
-        item("Modifica file hosts…") { [unowned self] in openEditor() }
-        item("Nuovo profilo") { [unowned self] in store.addProfile(); openEditor() }
+        item(L("Modifica file hosts…", "Edit hosts file…")) { [unowned self] in openEditor() }
+        item(L("Nuovo profilo", "New profile")) { [unowned self] in store.addProfile(); openEditor() }
         menu.addItem(.separator())
 
         row({ [unowned self] in store.setLaunchAtLogin(!store.launchAtLogin) },
             update: { [unowned self] view in
-                view.set("Avvia al login", symbol: store.launchAtLogin ? "checkmark" : nil)
+                view.set(L("Avvia al login", "Launch at login"), symbol: store.launchAtLogin ? "checkmark" : nil)
             })
         if let release = updater.available {
-            item("Installa HostsSwap \(release.version) e riavvia") { [unowned self] in updater.install() }
+            item(L("Installa HostsSwap \(release.version) e riavvia", "Install HostsSwap \(release.version) and restart")) { [unowned self] in updater.install() }
         }
         row({ [unowned self] in updater.check(manual: true) },
             update: { [unowned self] view in
                 switch updater.state {
-                case .checking: view.set("Controllo aggiornamenti…", busy: true)
-                case .installing: view.set("Aggiorno…", busy: true)
-                case .upToDate: view.set("Sei aggiornato", symbol: "checkmark.circle.fill", color: .systemGreen)
+                case .checking: view.set(L("Controllo aggiornamenti…", "Checking for updates…"), busy: true)
+                case .installing: view.set(L("Aggiorno…", "Updating…"), busy: true)
+                case .upToDate: view.set(L("Sei aggiornato", "You're up to date"), symbol: "checkmark.circle.fill", color: .systemGreen)
                 case .failed(let text): view.set(text, symbol: "exclamationmark.triangle", color: .systemOrange)
-                case .idle: view.set("Controlla aggiornamenti")
+                case .idle: view.set(L("Controlla aggiornamenti", "Check for updates"))
                 }
             })
-        item("Esci", key: "q") { NSApp.terminate(nil) }
+        item(L("Esci", "Quit"), key: "q") { NSApp.terminate(nil) }
         menu.addItem(.separator())
         _ = note(appVersion)
     }
@@ -273,7 +274,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func openQuickAdd() {
         if quickAddWindow?.isVisible != true {
-            let new = window("Aggiungi host", resizable: false, QuickAddView(store: store))
+            let new = window(L("Aggiungi host", "Add host"), resizable: false, QuickAddView(store: store))
             new.center()
             quickAddWindow = new
         }
