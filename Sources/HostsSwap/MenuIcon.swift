@@ -2,9 +2,9 @@ import AppKit
 
 /// Icona della barra dei menu: una H in un riquadro.
 /// Contorno = nessun profilo attivo; riquadro pieno = almeno un profilo attivo;
-/// pallino = modifiche da applicare.
+/// pallino = modifiche da applicare; freccia in basso a destra = aggiornamento disponibile.
 enum MenuIcon {
-    static func image(active: Bool, pending: Bool) -> NSImage {
+    static func image(active: Bool, pending: Bool, update: Bool = false) -> NSImage {
         let image = NSImage(size: NSSize(width: 18, height: 18), flipped: true) { _ in
             guard let context = NSGraphicsContext.current else { return false }
             NSColor.black.set()
@@ -30,12 +30,25 @@ enum MenuIcon {
                 context.compositingOperation = .sourceOver
                 NSBezierPath(ovalIn: NSRect(x: 11.5, y: 0, width: 6.5, height: 6.5)).fill()
             }
+            if update {
+                context.compositingOperation = .clear
+                NSBezierPath(ovalIn: NSRect(x: 9, y: 9, width: 11, height: 11)).fill()
+                context.compositingOperation = .sourceOver
+                let arrow = NSBezierPath()   // coordinate capovolte: la punta è in basso
+                arrow.move(to: NSPoint(x: 11, y: 13))
+                arrow.line(to: NSPoint(x: 18, y: 13))
+                arrow.line(to: NSPoint(x: 14.5, y: 17.5))
+                arrow.close()
+                arrow.fill()
+                NSBezierPath(rect: NSRect(x: 13.4, y: 10, width: 2.2, height: 3.5)).fill()
+            }
             return true
         }
         image.isTemplate = true   // si adatta da sola a barra chiara e scura
         image.accessibilityDescription =
             (active ? "HostsSwap, profilo attivo" : "HostsSwap, nessun profilo attivo")
             + (pending ? ", modifiche da applicare" : "")
+            + (update ? ", aggiornamento disponibile" : "")
         return image
     }
 }

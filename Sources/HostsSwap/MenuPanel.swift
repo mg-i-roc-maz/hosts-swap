@@ -54,6 +54,7 @@ private struct Check: View {
 @MainActor
 struct MenuView: View {
     @ObservedObject var store: Store
+    @ObservedObject var updater: Updater
     @Environment(\.openWindow) private var openWindow
 
     private func open(_ id: String) {
@@ -79,6 +80,14 @@ struct MenuView: View {
                  ? "Attivo solo il file di sistema (default)"
                  : "Profili attivi: \(store.appliedNames.sorted().joined(separator: ", "))")
             separator
+            if let release = updater.available {
+                Row(title: updater.state == .installing ? "Aggiorno…" : "Installa HostsSwap \(release.version) e riavvia",
+                    action: { updater.install() }) {
+                    Image(systemName: "arrow.down.circle.fill").foregroundColor(.blue)
+                }
+                if case .failed(let text) = updater.state { note(text) }
+                separator
+            }
             if store.profiles.isEmpty {
                 note("Nessun profilo")
             }
@@ -113,6 +122,7 @@ struct MenuView: View {
             Row(title: "Avvia al login", action: { store.setLaunchAtLogin(!store.launchAtLogin) }) {
                 Check(on: store.launchAtLogin)
             }
+            Row(updateTitle) { updater.check(manual: true) }
             Row("Esci", shortcut: "⌘Q") { NSApp.terminate(nil) }
                 .keyboardShortcut("q")
             separator
@@ -120,6 +130,15 @@ struct MenuView: View {
         }
         .padding(6)
         .frame(width: 300)
+    }
+
+    private var updateTitle: String {
+        switch updater.state {
+        case .checking: return "Controllo aggiornamenti…"
+        case .upToDate: return "Sei aggiornato ✓"
+        case .failed where updater.available == nil: return "Controllo non riuscito, riprova"
+        default: return "Controlla aggiornamenti"
+        }
     }
 
     private var flushRow: some View {
