@@ -3,7 +3,8 @@ import Foundation
 /// Logica pura (senza UI) per comporre /etc/hosts.
 /// HostsSwap gestisce solo il blocco tra i due marcatori: tutto il resto è la "base".
 public enum HostsComposer {
-    public static let begin = "# >>> HostsSwap >>> blocco gestito, non modificare a mano"
+    public static let begin = "# >>> HostsSwap >>> "
+        + L("blocco gestito, non modificare a mano", "managed block, do not edit by hand")
     public static let end = "# <<< HostsSwap <<<"
     // Si riconoscono anche i marcatori del vecchio nome (HostsBar), per non perdere nulla.
     private static let beginPrefixes = ["# >>> HostsSwap >>>", "# >>> HostsBar >>>"]
@@ -18,6 +19,11 @@ public enum HostsComposer {
 
     public static func hasLegacyMarkers(_ text: String) -> Bool {
         lines(text).contains { $0.hasPrefix(beginPrefixes[1]) }
+    }
+
+    /// Per i confronti: ignora la lingua del commento sulla riga di inizio blocco.
+    public static func normalized(_ text: String) -> String {
+        trimmed(lines(text).map { isBegin($0) ? begin : $0 })
     }
 
     /// Le righe che finiscono così vengono tolte al riavvio successivo.
@@ -143,9 +149,9 @@ public enum HostsComposer {
             guard let first = parts.first else { return nil }
             let reason: String
             if family(first) == nil {
-                reason = "\"\(first)\" non è un indirizzo IP"
+                reason = L("\"\(first)\" non è un indirizzo IP", "\"\(first)\" is not an IP address")
             } else if parts.count < 2 {
-                reason = "manca il nome host"
+                reason = L("manca il nome host", "missing host name")
             } else {
                 return nil
             }
