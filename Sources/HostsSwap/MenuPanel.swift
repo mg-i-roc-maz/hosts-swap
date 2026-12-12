@@ -1,168 +1,282 @@
 import AppKit
+import Combine
 import SwiftUI
 
-// Un menu nativo si chiude a ogni clic: questo pannello invece resta aperto
-// finché non si clicca fuori, così si possono flaggare più profili di seguito.
+/// Riga di menu che al clic NON chiude il menu (le voci standard lo chiudono sempre).
+final class MenuRow: NSView {
+    private let highlight = NSVisualEffectView()
+    private let icon = NSImageView()
+    private let spinner = NSProgressIndicator()
+    private let label = NSTextField(labelWithString: "")
+    private let action: () -> Void
+    private var tint: NSColor?
+    private var hovered = false { didSet { paint() } }
+    var update: (MenuRow) -> Void = { _ in }
 
-private final class Hover: ObservableObject {
-    @Published var inside = false
-}
+    init(action: @escaping () -> Void) {
+        self.action = action
+        super.init(frame: NSRect(x: 0, y: 0, width: 300, height: 22))
+        autoresizingMask = [.width]
 
-/// Riga che imita una voce di menu: evidenziata al passaggio del mouse.
-private struct Row<Leading: View>: View {
-    let title: String
-    var shortcut = ""
-    let action: () -> Void
-    @ViewBuilder var leading: Leading
+        highlight.material = .selection
+        highlight.state = .active
+        highlight.isEmphasized = true
+        highlight.wantsLayer = true
+        highlight.layer?.cornerRadius = 5
+        highlight.frame = NSRect(x: 5, y: 0, width: 290, height: 22)
+        highlight.autoresizingMask = [.width]
+        highlight.isHidden = true
 
-    @StateObject var hover = Hover()
-    @Environment(\.isEnabled) private var isEnabled
+        icon.frame = NSRect(x: 9, y: 4, width: 14, height: 14)
+        spinner.frame = NSRect(x: 8, y: 3, width: 16, height: 16)
+        spinner.style = .spinning
+        spinner.controlSize = .small
+        spinner.isDisplayedWhenStopped = false
 
-    var body: some View {
-        let lit = hover.inside && isEnabled
-        Button(action: action) {
-            HStack(spacing: 6) {
-                leading.frame(width: 16, height: 16)
-                Text(title).lineLimit(1)
-                Spacer(minLength: 8)
-                Text(shortcut).foregroundColor(lit ? .white : .secondary)
-            }
-            .foregroundColor(lit ? .white : (isEnabled ? .primary : .secondary))
-            .padding(.horizontal, 8)
-            .frame(height: 24)
-            .background(RoundedRectangle(cornerRadius: 5).fill(lit ? Color.accentColor : Color.clear))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .onHover { hover.inside = $0 }
+        label.font = NSFont.menuFont(ofSize: 0)
+        label.lineBreakMode = .byTruncatingTail
+        label.frame = NSRect(x: 26, y: 3, width: 262, height: 17)
+        label.autoresizingMask = [.width]
+
+        [highlight, icon, spinner, label].forEach(addSubview)
+        setAccessibilityElement(true)
+        setAccessibilityRole(.menuItem)
     }
-}
 
-extension Row where Leading == Color {
-    init(_ title: String, shortcut: String = "", action: @escaping () -> Void) {
-        self.init(title: title, shortcut: shortcut, action: action) { Color.clear }
+    required init?(coder: NSCoder) { fatalError("non usato") }
+
+    func set(_ title: String, symbol: String? = nil, color: NSColor? = nil, busy: Bool = false) {
+        label.stringValue = title
+        icon.image = symbol.flatMap { NSImage(systemSymbolName: $0, accessibilityDescription: nil) }
+        icon.isHidden = busy
+        tint = color
+        if busy { spinner.startAnimation(nil) } else { spinner.stopAnimation(nil) }
+        setAccessibilityLabel(symbol == "checkmark" ? "\(title), attivo" : title)
+        paint()
     }
-}
 
-private struct Check: View {
-    let on: Bool
-    var body: some View {
-        Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).opacity(on ? 1 : 0)
+    private func paint() {
+        highlight.isHidden = !hovered
+        label.textColor = hovered ? .selectedMenuItemTextColor : .labelColor
+        icon.contentTintColor = hovered ? .selectedMenuItemTextColor : (tint ?? .labelColor)
     }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(
+            rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
+    }
+
+    override func mouseEntered(with event: NSEvent) { hovered = true }
+    override func mouseExited(with event: NSEvent) { hovered = false }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func mouseUp(with event: NSEvent) { action() }
+    override func accessibilityPerformPress() -> Bool { action(); return true }
 }
 
+/// Voce di menu standard con un blocco di codice come azione.
+private final class BlockItem: NSMenuItem {
+    private var block: () -> Void = {}
+
+    convenience init(_ title: String, key: String = "", _ block: @escaping () -> Void) {
+        self.init(title: title, action: #selector(run), keyEquivalent: key)
+        self.block = block
+        target = self
+    }
+
+    @objc private func run() { block() }
+}
+
+/// Icona nella barra, menu nativo (bordi arrotondati e trasparenza di macOS) e finestre.
 @MainActor
-struct MenuView: View {
-    @ObservedObject var store: Store
-    @ObservedObject var updater: Updater
-    @Environment(\.openWindow) private var openWindow
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+    private let store = Store()
+    private let updater = Updater()
+    private let menu = NSMenu()
+    private var statusItem: NSStatusItem?
+    private var rows: [MenuRow] = []
+    private var refreshers: [() -> Void] = []
+    private var watching: Set<AnyCancellable> = []
+    private var editorWindow: NSWindow?
+    private var quickAddWindow: NSWindow?
 
-    private func open(_ id: String) {
-        openWindow(id: id)
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        menu.delegate = self
+        menu.autoenablesItems = false
+        item.menu = menu
+        statusItem = item
+        store.willAlert = { [weak self] in self?.menu.cancelTracking() }
+
+        // objectWillChange arriva prima della modifica: aggiorno al giro successivo.
+        store.objectWillChange.sink { [weak self] _ in
+            DispatchQueue.main.async { self?.refresh() }
+        }.store(in: &watching)
+        updater.objectWillChange.sink { [weak self] _ in
+            DispatchQueue.main.async { self?.refresh() }
+        }.store(in: &watching)
+        build()
+        refresh()
+    }
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        store.reload()
+        build()
+        refresh()
+    }
+
+    private func refresh() {
+        statusItem?.button?.image = MenuIcon.image(
+            active: !store.appliedNames.isEmpty, pending: store.hasChanges,
+            update: updater.available != nil)
+        rows.forEach { $0.update($0) }
+        refreshers.forEach { $0() }
+    }
+
+    // MARK: - Menu
+
+    private func row(_ action: @escaping () -> Void, update: @escaping (MenuRow) -> Void) {
+        let view = MenuRow(action: action)
+        view.update = update
+        rows.append(view)
+        let item = NSMenuItem()
+        item.view = view
+        menu.addItem(item)
+    }
+
+    @discardableResult
+    private func item(_ title: String, key: String = "", _ action: @escaping () -> Void) -> NSMenuItem {
+        let item = BlockItem(title, key: key, action)
+        menu.addItem(item)
+        return item
+    }
+
+    private func note(_ title: String) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        item.isEnabled = false
+        menu.addItem(item)
+        return item
+    }
+
+    /// La password non si può chiedere con il menu aperto: prima lo chiudo.
+    private func whenAuthorized(_ action: @escaping () -> Void) {
+        if store.authorized { return action() }
+        menu.cancelTracking()
+        DispatchQueue.main.async(execute: action)
+    }
+
+    private func build() {
+        menu.removeAllItems()
+        rows = []
+        refreshers = []
+
+        let status = note("")
+        refreshers.append { [unowned self] in
+            status.title = store.appliedNames.isEmpty
+                ? "Attivo solo il file di sistema (default)"
+                : "Profili attivi: \(store.appliedNames.sorted().joined(separator: ", "))"
+        }
+        menu.addItem(.separator())
+
+        if store.profiles.isEmpty { _ = note("Nessun profilo") }
+        for profile in store.profiles {
+            let id = profile.id
+            row({ [unowned self] in
+                whenAuthorized {
+                    let on = self.store.profiles.first { $0.id == id }?.enabled ?? false
+                    self.store.setEnabled(id, !on)
+                }
+            }, update: { [unowned self] view in
+                let current = store.profiles.first { $0.id == id }
+                view.set(current?.name ?? "", symbol: current?.enabled == true ? "checkmark" : nil)
+            })
+        }
+        menu.addItem(.separator())
+
+        for problem in store.problems.prefix(3) {
+            item("⚠︎ " + (problem.text.components(separatedBy: "\n").first ?? problem.text)) { [unowned self] in
+                store.show(problem)
+                openEditor()
+            }
+        }
+        if !store.authorized {
+            item("Autorizza…") { [unowned self] in store.authorize() }
+        }
+        if store.hasChanges {
+            item("Applica modifiche dell'editor") { [unowned self] in store.apply() }
+                .isEnabled = store.problems.isEmpty
+        }
+        item("Aggiungi host…", key: "n") { [unowned self] in openQuickAdd() }
+        if store.temporaryCount > 0 {
+            item("Rimuovi host temporanei (\(store.temporaryCount))") { [unowned self] in store.removeTemporary() }
+        }
+        row({ [unowned self] in whenAuthorized { self.store.flushDNS() } },
+            update: { [unowned self] view in
+                switch store.flushState {
+                case .idle: view.set("Svuota cache DNS")
+                case .working: view.set("Svuoto la cache DNS…", busy: true)
+                case .done: view.set("Cache DNS svuotata", symbol: "checkmark.circle.fill", color: .systemGreen)
+                }
+            })
+        item("Modifica file hosts…") { [unowned self] in openEditor() }
+        item("Nuovo profilo") { [unowned self] in store.addProfile(); openEditor() }
+        menu.addItem(.separator())
+
+        row({ [unowned self] in store.setLaunchAtLogin(!store.launchAtLogin) },
+            update: { [unowned self] view in
+                view.set("Avvia al login", symbol: store.launchAtLogin ? "checkmark" : nil)
+            })
+        if let release = updater.available {
+            item("Installa HostsSwap \(release.version) e riavvia") { [unowned self] in updater.install() }
+        }
+        row({ [unowned self] in updater.check(manual: true) },
+            update: { [unowned self] view in
+                switch updater.state {
+                case .checking: view.set("Controllo aggiornamenti…", busy: true)
+                case .installing: view.set("Aggiorno…", busy: true)
+                case .upToDate: view.set("Sei aggiornato", symbol: "checkmark.circle.fill", color: .systemGreen)
+                case .failed(let text): view.set(text, symbol: "exclamationmark.triangle", color: .systemOrange)
+                case .idle: view.set("Controlla aggiornamenti")
+                }
+            })
+        item("Esci", key: "q") { NSApp.terminate(nil) }
+        menu.addItem(.separator())
+        _ = note(appVersion)
+    }
+
+    // MARK: - Finestre
+
+    private func window<Content: View>(_ title: String, resizable: Bool, _ content: Content) -> NSWindow {
+        let window = NSWindow(contentViewController: NSHostingController(rootView: content))
+        window.title = title
+        window.styleMask = resizable ? [.titled, .closable, .miniaturizable, .resizable] : [.titled, .closable]
+        window.isReleasedWhenClosed = false
+        return window
+    }
+
+    private func bringToFront(_ window: NSWindow) {
         NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
     }
 
-    private func note(_ text: String) -> some View {
-        Text(text)
-            .foregroundColor(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.leading, 30)
-            .padding(.vertical, 3)
-    }
-
-    private var separator: some View {
-        Divider().padding(.horizontal, 8).padding(.vertical, 4)
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            note(store.appliedNames.isEmpty
-                 ? "Attivo solo il file di sistema (default)"
-                 : "Profili attivi: \(store.appliedNames.sorted().joined(separator: ", "))")
-            separator
-            if let release = updater.available {
-                Row(title: updater.state == .installing ? "Aggiorno…" : "Installa HostsSwap \(release.version) e riavvia",
-                    action: { updater.install() }) {
-                    Image(systemName: "arrow.down.circle.fill").foregroundColor(.blue)
-                }
-                if case .failed(let text) = updater.state { note(text) }
-                separator
-            }
-            if store.profiles.isEmpty {
-                note("Nessun profilo")
-            }
-            ForEach(store.profiles) { profile in
-                Row(title: profile.name, action: { store.setEnabled(profile.id, !profile.enabled) }) {
-                    Check(on: profile.enabled)
-                }
-            }
-            separator
-            ForEach(Array(store.problems.prefix(3))) { problem in
-                Row("⚠︎ " + (problem.text.components(separatedBy: "\n").first ?? problem.text)) {
-                    store.show(problem)
-                    open("editor")
-                }
-            }
-            if !store.authorized {
-                Row("Autorizza…") { store.authorize() }
-            }
-            if store.hasChanges {
-                Row("Applica modifiche dell'editor") { store.apply() }
-                    .disabled(!store.problems.isEmpty)
-            }
-            Row("Aggiungi host…", shortcut: "⌘N") { open("quickadd") }
-                .keyboardShortcut("n")
-            if store.temporaryCount > 0 {
-                Row("Rimuovi host temporanei (\(store.temporaryCount))") { store.removeTemporary() }
-            }
-            flushRow
-            Row("Modifica file hosts…") { open("editor") }
-            Row("Nuovo profilo") { store.addProfile(); open("editor") }
-            separator
-            Row(title: "Avvia al login", action: { store.setLaunchAtLogin(!store.launchAtLogin) }) {
-                Check(on: store.launchAtLogin)
-            }
-            Row(updateTitle) { updater.check(manual: true) }
-            Row("Esci", shortcut: "⌘Q") { NSApp.terminate(nil) }
-                .keyboardShortcut("q")
-            separator
-            note(appVersion)
+    private func openEditor() {
+        if editorWindow?.isVisible != true {
+            let new = window("HostsSwap", resizable: true,
+                             EditorView(store: store, openQuickAdd: { [unowned self] in openQuickAdd() }))
+            new.setContentSize(NSSize(width: 760, height: 500))
+            new.center()
+            editorWindow = new
         }
-        .padding(6)
-        .frame(width: 300)
+        if let editorWindow { bringToFront(editorWindow) }
     }
 
-    private var updateTitle: String {
-        switch updater.state {
-        case .checking: return "Controllo aggiornamenti…"
-        case .upToDate: return "Sei aggiornato ✓"
-        case .failed where updater.available == nil: return "Controllo non riuscito, riprova"
-        default: return "Controlla aggiornamenti"
+    private func openQuickAdd() {
+        if quickAddWindow?.isVisible != true {
+            let new = window("Aggiungi host", resizable: false, QuickAddView(store: store))
+            new.center()
+            quickAddWindow = new
         }
-    }
-
-    private var flushRow: some View {
-        Row(title: flushTitle, action: { store.flushDNS() }) {
-            switch store.flushState {
-            case .idle:
-                Color.clear
-            case .working:
-                ProgressView().controlSize(.small).scaleEffect(0.8)
-            case .done:
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 14))
-                    .foregroundColor(.green)
-                    .transition(.scale.combined(with: .opacity))
-            }
-        }
-        .animation(.spring(response: 0.35, dampingFraction: 0.55), value: store.flushState)
-    }
-
-    private var flushTitle: String {
-        switch store.flushState {
-        case .idle: return "Svuota cache DNS"
-        case .working: return "Svuoto la cache DNS…"
-        case .done: return "Cache DNS svuotata"
-        }
+        if let quickAddWindow { bringToFront(quickAddWindow) }
     }
 }

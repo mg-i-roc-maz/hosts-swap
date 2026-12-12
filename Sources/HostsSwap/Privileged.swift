@@ -51,12 +51,17 @@ final class Privileged {
     </dict></plist>
     PLIST
     }
+    # Non usare killall: qui l'utente reale non è root e killall cercherebbe solo
+    # tra i suoi processi, senza trovare mDNSResponder. kill con il PID funziona.
+    flush_dns() {
+      /usr/bin/dscacheutil -flushcache >/dev/null 2>&1 || { echo "ERR dscacheutil"; return 1; }
+      pid=$(/usr/bin/pgrep -x mDNSResponder) && kill -HUP $pid 2>/dev/null \\
+        || { echo "ERR mDNSResponder"; return 1; }
+    }
     sum() { /usr/bin/shasum -a 256 < "$1" | /usr/bin/cut -c1-64; }
     while IFS=' ' read -r old new data; do
       if [ "$old" = FLUSH ]; then
-        if /usr/bin/dscacheutil -flushcache >/dev/null 2>&1 \\
-          && /usr/bin/killall -HUP mDNSResponder >/dev/null 2>&1
-        then echo OK; else echo ERR; fi
+        flush_dns && echo OK
         continue
       fi
       t=$(/usr/bin/mktemp /private/etc/hosts.hostsswap.XXXXXX) || { echo ERR; continue; }
@@ -68,8 +73,7 @@ final class Privileged {
         && /bin/chmod 644 "$t" \\
         && /bin/mv -f "$t" /private/etc/hosts
       then
-        /usr/bin/dscacheutil -flushcache >/dev/null 2>&1
-        /usr/bin/killall -HUP mDNSResponder >/dev/null 2>&1
+        flush_dns >/dev/null
         if /usr/bin/grep -q '# HostsSwap-temp$' /private/etc/hosts && ! install_cleanup; then
           echo NOCLEAN
         else
@@ -159,9 +163,11 @@ final class Privileged {
             throw Failure.message("Il processo amministratore si è chiuso: riprova.")
         }
         fseek(pipe, 0, SEEK_CUR)
-        switch readReply() {
+        let reply = readReply()
+        switch reply {
         case "OK": return
-        case "ERR": throw Failure.message("Svuotamento della cache DNS non riuscito.")
+        case let text? where text.hasPrefix("ERR"):
+            throw Failure.message("Svuotamento della cache DNS non riuscito (\(text.dropFirst(4))).")
         default:
             stop()
             throw Failure.message("Il processo amministratore non risponde: riprova.")
