@@ -41,7 +41,7 @@ let appVersion = "HostsSwap " + (Bundle.main.object(forInfoDictionaryKey: "CFBun
 @MainActor
 struct EditorView: View {
     @ObservedObject var store: Store
-    @Environment(\.openWindow) private var openWindow
+    let openQuickAdd: () -> Void
 
     var body: some View {
         NavigationSplitView {
@@ -100,7 +100,7 @@ struct EditorView: View {
                 HStack {
                     Button { store.addProfile() } label: { Label("Nuovo", systemImage: "plus") }
                     Button("Importa") { store.importProfile() }
-                    Button("Host…") { openWindow(id: "quickadd") }
+                    Button("Host…") { openQuickAdd() }
                     Spacer()
                 }
                 .padding(10)

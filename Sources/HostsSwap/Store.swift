@@ -47,6 +47,8 @@ final class Store: ObservableObject {
     private let storeURL: URL
     private var canSave = true
     private let helper = Privileged()
+    /// Chiamata prima di mostrare un avviso, per chiudere il menu se è aperto.
+    var willAlert: () -> Void = {}
     @Published private(set) var authorized = false
 
     init() {
@@ -330,11 +332,14 @@ final class Store: ObservableObject {
         message = error.localizedDescription
         // Il menu si chiude subito: un errore vero va mostrato in una finestra.
         if case Privileged.Failure.cancelled = error { return }
-        NSApp.activate(ignoringOtherApps: true)
-        let alert = NSAlert()
-        alert.messageText = "HostsSwap"
-        alert.informativeText = error.localizedDescription
-        alert.runModal()
+        willAlert()
+        DispatchQueue.main.async {
+            NSApp.activate(ignoringOtherApps: true)
+            let alert = NSAlert()
+            alert.messageText = "HostsSwap"
+            alert.informativeText = error.localizedDescription
+            alert.runModal()
+        }
     }
 
     func addProfile(name: String = "Nuovo profilo", content: String = "# 127.0.0.1 esempio.local\n") {
