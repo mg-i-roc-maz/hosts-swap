@@ -2,7 +2,7 @@
 
 A macOS menu bar app to manage `/etc/hosts` with multiple profiles you can switch on and off.
 
-The app interface is in Italian.
+The app follows your system language: Italian, or English for any other language.
 
 > [!IMPORTANT]
 > **macOS will say the app is from an unidentified developer.** For now we are not enrolled in the
@@ -43,10 +43,10 @@ Unzip it and move `HostsSwap.app` to Applications. To open it the first time, se
 
 - The administrator password is asked once, at startup.
 - One click on a profile turns it on or off immediately.
-- **Modifica file hosts…** (edit hosts file): edit system lines and profiles, import files, reorder.
-- **Aggiungi host…** (add host) with *Temporaneo* (temporary): the line is removed at the next restart.
-- **Svuota cache DNS** flushes the DNS cache.
-- Text changes made in the editor are written with **Applica** (apply).
+- **Edit hosts file…**: edit system lines and profiles, import files, reorder.
+- **Add host…** with *Temporary*: the line is removed at the next restart.
+- **Flush DNS cache** flushes the DNS cache.
+- Text changes made in the editor are written with **Apply**.
 
 ## Updates
 
