@@ -1,37 +1,63 @@
 # HostsSwap
 
-App per la barra dei menu di macOS (13+) per gestire `/etc/hosts` con più profili.
+A macOS menu bar app to manage `/etc/hosts` with multiple profiles you can switch on and off.
 
-## Scarica
+The app interface is in Italian.
 
-Per Mac Apple Silicon (M1 o successivi), macOS 13+:
+## Screenshots
+
+*Illustrative screenshots, recreated with sample hosts.*
+
+| Menu | Add host |
+| --- | --- |
+| <img src="docs/menu.png" alt="HostsSwap menu with profiles" width="340"> | <img src="docs/aggiungi-host.png" alt="Add host window" width="380"> |
+
+<img src="docs/editor.png" alt="Profile editor" width="760">
+
+## Download
+
+For Apple Silicon Macs (M1 or later), macOS 13+:
 [**HostsSwap-arm64.zip**](https://github.com/mg-i-roc-maz/hosts-swap/releases/latest/download/HostsSwap-arm64.zip)
 
-1. Apri lo zip e sposta `HostsSwap.app` in Applicazioni.
-2. L'app non è notarizzata da Apple, quindi al primo avvio macOS la blocca: vai in
-   **Impostazioni di Sistema → Privacy e sicurezza → Apri comunque**.
-   In alternativa, dal Terminale: `xattr -dr com.apple.quarantine /Applications/HostsSwap.app`
+1. Unzip it and move `HostsSwap.app` to Applications.
+2. The app is not notarized by Apple, so macOS blocks it on first launch: go to
+   **System Settings → Privacy & Security → Open Anyway**.
+   Or run: `xattr -dr com.apple.quarantine /Applications/HostsSwap.app`
 
-## Compilare dai sorgenti
+## Build from source
 
-    xcode-select --install   # solo se non hai già gli strumenti Apple
+    xcode-select --install   # only if you don't have Apple's command line tools
     bash build.sh
     mv HostsSwap.app /Applications/
     open /Applications/HostsSwap.app
 
-## Uso
+## Usage
 
-- La password di amministratore viene chiesta una volta, all'avvio.
-- Un clic su un profilo lo attiva o disattiva subito.
-- **Modifica file hosts…**: modifica le righe di sistema e i profili, importa file, riordina.
-- **Aggiungi host…** con l'opzione *Temporaneo*: la riga viene tolta al riavvio successivo.
-- Le modifiche al testo nell'editor si scrivono con **Applica**.
+- The administrator password is asked once, at startup.
+- One click on a profile turns it on or off immediately.
+- **Modifica file hosts…** (edit hosts file): edit system lines and profiles, import files, reorder.
+- **Aggiungi host…** (add host) with *Temporaneo* (temporary): the line is removed at the next restart.
+- **Svuota cache DNS** flushes the DNS cache.
+- Text changes made in the editor are written with **Applica** (apply).
 
-## Come scrive il file
+## Updates
 
-HostsSwap gestisce solo il blocco tra `# >>> HostsSwap >>>` e `# <<< HostsSwap <<<`.
-Prima di ogni scrittura salva una copia in `/etc/hosts.hostsswap.bak`, poi svuota la cache DNS.
+HostsSwap checks this repository's [releases](https://github.com/mg-i-roc-maz/hosts-swap/releases) once a day.
+When a new version is out, an arrow appears on the menu bar icon and you can install it from the menu.
+The app restarts and asks for the password again. You can also check manually.
 
-Ripristino: `sudo cp /etc/hosts.hostsswap.bak /etc/hosts`
+Updates are not signed with an Apple certificate: they are only as trustworthy as whoever can publish to this repository.
 
-I profili sono salvati in `~/Library/Application Support/HostsSwap/profiles.json`.
+### Publishing a new version
+
+1. Bump `CFBundleShortVersionString` in `build.sh`.
+2. Run `bash release.sh` (requires an authenticated [`gh`](https://cli.github.com)).
+
+## How it writes the file
+
+HostsSwap only manages the block between `# >>> HostsSwap >>>` and `# <<< HostsSwap <<<`.
+Before every write it saves a copy to `/etc/hosts.hostsswap.bak`, then flushes the DNS cache.
+
+Restore: `sudo cp /etc/hosts.hostsswap.bak /etc/hosts`
+
+Profiles are stored in `~/Library/Application Support/HostsSwap/profiles.json`.
