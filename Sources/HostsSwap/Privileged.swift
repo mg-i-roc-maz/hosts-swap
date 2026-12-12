@@ -1,3 +1,4 @@
+import HostsCore
 import CryptoKit
 import Darwin
 import Foundation
@@ -12,7 +13,7 @@ final class Privileged {
         case message(String)
         var errorDescription: String? {
             switch self {
-            case .cancelled: return "Autorizzazione annullata."
+            case .cancelled: return L("Autorizzazione annullata.", "Authorization cancelled.")
             case .message(let text): return text
             }
         }
@@ -94,7 +95,7 @@ final class Privileged {
         var reference: AuthorizationRef?
         guard AuthorizationCreate(nil, nil, [], &reference) == errAuthorizationSuccess,
               let auth = reference else {
-            throw Failure.message("Impossibile creare l'autorizzazione.")
+            throw Failure.message(L("Impossibile creare l'autorizzazione.", "Could not create the authorization."))
         }
         defer { AuthorizationFree(auth, []) }
 
@@ -108,12 +109,12 @@ final class Privileged {
         }
         if status == errAuthorizationCanceled { throw Failure.cancelled }
         guard status == errAuthorizationSuccess else {
-            throw Failure.message("Autorizzazione rifiutata (codice \(status)).")
+            throw Failure.message(L("Autorizzazione rifiutata (codice \(status)).", "Authorization denied (code \(status))."))
         }
 
         guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2),
                                  "AuthorizationExecuteWithPrivileges") else {
-            throw Failure.message("Questa versione di macOS non permette di avviare il processo amministratore.")
+            throw Failure.message(L("Questa versione di macOS non permette di avviare il processo amministratore.", "This version of macOS cannot start the administrator process."))
         }
         let execute = unsafeBitCast(symbol, to: Execute.self)
 
@@ -126,12 +127,12 @@ final class Privileged {
             execute(auth, "/bin/bash", 0, $0.baseAddress!, &channel)
         }
         guard result == errAuthorizationSuccess, let channel else {
-            throw Failure.message("Avvio del processo amministratore non riuscito (codice \(result)).")
+            throw Failure.message(L("Avvio del processo amministratore non riuscito (codice \(result)).", "Could not start the administrator process (code \(result))."))
         }
         pipe = channel
         guard readReply() == "READY" else {
             stop()
-            throw Failure.message("Il processo amministratore non ha ottenuto i privilegi.")
+            throw Failure.message(L("Il processo amministratore non ha ottenuto i privilegi.", "The administrator process did not get privileges."))
         }
     }
 
@@ -156,21 +157,21 @@ final class Privileged {
         lock.lock()
         defer { lock.unlock() }
         try start()
-        guard let pipe else { throw Failure.message("Processo amministratore non attivo.") }
+        guard let pipe else { throw Failure.message(L("Processo amministratore non attivo.", "The administrator process is not running.")) }
         fseek(pipe, 0, SEEK_CUR)
         guard fputs("FLUSH\n", pipe) >= 0, fflush(pipe) == 0 else {
             stop()
-            throw Failure.message("Il processo amministratore si è chiuso: riprova.")
+            throw Failure.message(L("Il processo amministratore si è chiuso: riprova.", "The administrator process quit: try again."))
         }
         fseek(pipe, 0, SEEK_CUR)
         let reply = readReply()
         switch reply {
         case "OK": return
         case let text? where text.hasPrefix("ERR"):
-            throw Failure.message("Svuotamento della cache DNS non riuscito (\(text.dropFirst(4))).")
+            throw Failure.message(L("Svuotamento della cache DNS non riuscito (\(text.dropFirst(4))).", "Could not flush the DNS cache (\(text.dropFirst(4)))."))
         default:
             stop()
-            throw Failure.message("Il processo amministratore non risponde: riprova.")
+            throw Failure.message(L("Il processo amministratore non risponde: riprova.", "The administrator process is not responding: try again."))
         }
     }
 
@@ -179,26 +180,26 @@ final class Privileged {
         lock.lock()
         defer { lock.unlock() }
         try start()
-        guard let pipe else { throw Failure.message("Processo amministratore non attivo.") }
+        guard let pipe else { throw Failure.message(L("Processo amministratore non attivo.", "The administrator process is not running.")) }
         let data = Data(content.utf8)
         let line = "\(Self.sha256(expected)) \(Self.sha256(data)) \(data.base64EncodedString())\n"
         // fseek tra lettura e scrittura è richiesto da stdio; su una pipe è innocuo.
         fseek(pipe, 0, SEEK_CUR)
         guard fputs(line, pipe) >= 0, fflush(pipe) == 0 else {
             stop()
-            throw Failure.message("Il processo amministratore si è chiuso: riprova.")
+            throw Failure.message(L("Il processo amministratore si è chiuso: riprova.", "The administrator process quit: try again."))
         }
         fseek(pipe, 0, SEEK_CUR)
         switch readReply() {
         case "OK":
             return
         case "NOCLEAN":
-            throw Failure.message("Host scritto, ma non è stato possibile programmare la rimozione al riavvio: toglilo a mano.")
+            throw Failure.message(L("Host scritto, ma non è stato possibile programmare la rimozione al riavvio: toglilo a mano.", "Host written, but removal at restart could not be scheduled: remove it by hand."))
         case "ERR":
-            throw Failure.message("Scrittura non riuscita: /etc/hosts potrebbe essere cambiato nel frattempo. Riprova.")
+            throw Failure.message(L("Scrittura non riuscita: /etc/hosts potrebbe essere cambiato nel frattempo. Riprova.", "Write failed: /etc/hosts may have changed in the meantime. Try again."))
         default:
             stop()
-            throw Failure.message("Il processo amministratore non risponde: riprova.")
+            throw Failure.message(L("Il processo amministratore non risponde: riprova.", "The administrator process is not responding: try again."))
         }
     }
 }

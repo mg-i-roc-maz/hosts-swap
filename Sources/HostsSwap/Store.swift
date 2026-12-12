@@ -67,7 +67,7 @@ final class Store: ObservableObject {
                 profiles = saved
             } else {
                 canSave = false
-                message = "profiles.json è illeggibile: non verrà sovrascritto. Controllalo in \(dir.path)."
+                message = L("profiles.json è illeggibile: non verrà sovrascritto. Controllalo in \(dir.path).", "profiles.json is unreadable: it will not be overwritten. Check it in \(dir.path).")
             }
         }
         reload()
@@ -100,7 +100,7 @@ final class Store: ObservableObject {
         do {
             try JSONEncoder().encode(profiles).write(to: storeURL, options: .atomic)
         } catch {
-            message = "Salvataggio profili non riuscito: \(error.localizedDescription)"
+            message = L("Salvataggio profili non riuscito: \(error.localizedDescription)", "Could not save profiles: \(error.localizedDescription)")
         }
     }
 
@@ -127,24 +127,25 @@ final class Store: ObservableObject {
     var hasChanges: Bool {
         let space = CharacterSet.whitespacesAndNewlines
         return !current.isEmpty
-            && composed.trimmingCharacters(in: space) != current.trimmingCharacters(in: space)
+            && HostsComposer.normalized(composed).trimmingCharacters(in: space)
+                != HostsComposer.normalized(current).trimmingCharacters(in: space)
     }
 
     var problems: [Problem] {
         var result: [Problem] = []
         if HostsComposer.base(of: current) == nil {
-            result.append(Problem(id: "markers", text: "I marcatori HostsSwap in /etc/hosts sono danneggiati: correggili a mano."))
+            result.append(Problem(id: "markers", text: L("I marcatori HostsSwap in /etc/hosts sono danneggiati: correggili a mano.", "The HostsSwap markers in /etc/hosts are damaged: fix them by hand.")))
         }
         if HostsComposer.containsMarkers(base) {
-            result.append(Problem(id: "reserved", text: "Le righe di sistema non possono contenere i marcatori HostsSwap."))
+            result.append(Problem(id: "reserved", text: L("Le righe di sistema non possono contenere i marcatori HostsSwap.", "System lines cannot contain the HostsSwap markers.")))
         }
-        let parts: [(String, String, Selection)] = [("Sistema", base, .system)]
+        let parts: [(String, String, Selection)] = [(L("Sistema", "System"), base, .system)]
             + profiles.filter(\.enabled).map { ($0.name, $0.content, Selection.profile($0.id)) }
         for (index, (name, text, target)) in parts.enumerated() {
             for issue in HostsComposer.issues(in: text) {
                 result.append(Problem(
                     id: "\(index):\(issue.line)",
-                    text: "\(name), riga \(issue.line): \(issue.reason)\n\(issue.text)",
+                    text: L("\(name), riga \(issue.line): \(issue.reason)\n\(issue.text)", "\(name), line \(issue.line): \(issue.reason)\n\(issue.text)"),
                     target: target, line: issue.line))
             }
         }
@@ -159,7 +160,7 @@ final class Store: ObservableObject {
 
     /// Righe che contengono la ricerca, nel file di sistema e in tutti i profili.
     var hits: [Hit] {
-        let files: [(String, String, Selection)] = [("Sistema", base, .system)]
+        let files: [(String, String, Selection)] = [(L("Sistema", "System"), base, .system)]
             + profiles.map { ($0.name, $0.content, Selection.profile($0.id)) }
         var result: [Hit] = []
         for (index, (name, text, target)) in files.enumerated() {
@@ -179,7 +180,7 @@ final class Store: ObservableObject {
     }
 
     var warnings: [String] {
-        HostsComposer.conflicts(in: composed).map { "Conflitto: \($0)" }
+        HostsComposer.conflicts(in: composed).map { L("Conflitto: \($0)", "Conflict: \($0)") }
     }
 
     func authorize() {
@@ -213,17 +214,17 @@ final class Store: ObservableObject {
         reload()
         do {
             guard !current.isEmpty, let diskBase = HostsComposer.base(of: current) else {
-                throw Privileged.Failure.message("Non riesco a leggere /etc/hosts o i marcatori HostsSwap sono danneggiati.")
+                throw Privileged.Failure.message(L("Non riesco a leggere /etc/hosts o i marcatori HostsSwap sono danneggiati.", "Cannot read /etc/hosts, or the HostsSwap markers are damaged."))
             }
             let newBase = baseOverride ?? (includeDraft ? (baseDraft ?? diskBase) : diskBase)
             let enabled = profiles.filter(\.enabled)
-            for (name, text) in [("Sistema", newBase)] + enabled.map({ ($0.name, $0.content) }) {
+            for (name, text) in [(L("Sistema", "System"), newBase)] + enabled.map({ ($0.name, $0.content) }) {
                 if let issue = HostsComposer.issues(in: text).first {
-                    throw Privileged.Failure.message("\(name), riga \(issue.line): \(issue.reason)\n\(issue.text)")
+                    throw Privileged.Failure.message(L("\(name), riga \(issue.line): \(issue.reason)\n\(issue.text)", "\(name), line \(issue.line): \(issue.reason)\n\(issue.text)"))
                 }
             }
             if HostsComposer.containsMarkers(newBase) {
-                throw Privileged.Failure.message("Le righe di sistema non possono contenere i marcatori HostsSwap.")
+                throw Privileged.Failure.message(L("Le righe di sistema non possono contenere i marcatori HostsSwap.", "System lines cannot contain the HostsSwap markers."))
             }
             let content = HostsComposer.compose(base: newBase, sections: enabled.map {
                 HostsComposer.Section(name: $0.name, content: $0.content)
@@ -246,7 +247,7 @@ final class Store: ObservableObject {
         let ip = address.trimmingCharacters(in: .whitespacesAndNewlines)
         let hosts = names.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
         var line = "\(ip)\t\(hosts)"
-        if hosts.isEmpty || hosts.contains("#") || ip.contains(" ") { return "Inserisci un nome host valido." }
+        if hosts.isEmpty || hosts.contains("#") || ip.contains(" ") { return L("Inserisci un nome host valido.", "Enter a valid host name.") }
         if let issue = HostsComposer.issues(in: line).first { return issue.reason }
         if temporary { line += " " + HostsComposer.temporaryTag }
 
@@ -259,26 +260,26 @@ final class Store: ObservableObject {
             let added = Set(hosts.lowercased().split(separator: " ").map(String.init))
             return HostsComposer.conflicts(in: text).contains { added.contains(String($0.prefix { $0 != " " })) }
         }
-        let used = "Questo nome è già associato a un altro IP nello stesso file."
+        let used = L("Questo nome è già associato a un altro IP nello stesso file.", "This name already points to another IP in the same file.")
 
         switch temporary ? .system : target {
         case .system:
             reload()
-            guard let diskBase = HostsComposer.base(of: current) else { return "Non riesco a leggere /etc/hosts." }
+            guard let diskBase = HostsComposer.base(of: current) else { return L("Non riesco a leggere /etc/hosts.", "Cannot read /etc/hosts.") }
             let updated = appending(diskBase)
             if clash(updated) { return used }
-            if !write(includeDraft: false, baseOverride: updated) { return message ?? "Scrittura non riuscita." }
+            if !write(includeDraft: false, baseOverride: updated) { return message ?? L("Scrittura non riuscita.", "Write failed.") }
             // Non perde le modifiche al sistema non ancora applicate.
             if let draft = baseDraft { baseDraft = appending(draft) }
         case .profile(let id):
-            guard let i = profiles.firstIndex(where: { $0.id == id }) else { return "Profilo non trovato." }
+            guard let i = profiles.firstIndex(where: { $0.id == id }) else { return L("Profilo non trovato.", "Profile not found.") }
             let old = profiles[i].content
             let updated = appending(old)
             if clash(updated) { return used }
             profiles[i].content = updated
             if profiles[i].enabled, !write(includeDraft: false) {
                 if let j = profiles.firstIndex(where: { $0.id == id }) { profiles[j].content = old }
-                return message ?? "Scrittura non riuscita."
+                return message ?? L("Scrittura non riuscita.", "Write failed.")
             }
         }
         return nil
@@ -342,7 +343,8 @@ final class Store: ObservableObject {
         }
     }
 
-    func addProfile(name: String = "Nuovo profilo", content: String = "# 127.0.0.1 esempio.local\n") {
+    func addProfile(name: String = L("Nuovo profilo", "New profile"),
+                    content: String = L("# 127.0.0.1 esempio.local\n", "# 127.0.0.1 example.local\n")) {
         let profile = Profile(name: name, content: content)
         profiles.append(profile)
         selection = .profile(profile.id)
@@ -354,7 +356,7 @@ final class Store: ObservableObject {
         panel.allowsMultipleSelection = false
         guard panel.runModal() == .OK, let url = panel.url else { return }
         guard let text = try? String(contentsOf: url, encoding: .utf8) else {
-            message = "Il file non è un testo UTF-8."
+            message = L("Il file non è un testo UTF-8.", "The file is not UTF-8 text.")
             return
         }
         addProfile(name: url.deletingPathExtension().lastPathComponent,
@@ -372,7 +374,7 @@ final class Store: ObservableObject {
         do {
             if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
         } catch {
-            message = "Avvio al login: \(error.localizedDescription)"
+            message = L("Avvio al login: \(error.localizedDescription)", "Launch at login: \(error.localizedDescription)")
         }
         launchAtLogin = SMAppService.mainApp.status == .enabled
     }
