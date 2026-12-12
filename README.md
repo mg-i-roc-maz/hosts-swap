@@ -4,6 +4,17 @@ A macOS menu bar app to manage `/etc/hosts` with multiple profiles you can switc
 
 The app interface is in Italian.
 
+> [!IMPORTANT]
+> **macOS will say the app is from an unidentified developer.** For now we are not enrolled in the
+> Apple Developer Program, so the app is not signed with a Developer ID or notarized by Apple.
+> You only need to allow it on first launch:
+>
+> - Open the app once, then go to **System Settings → Privacy & Security → Open Anyway**.
+> - Or run this in Terminal:
+>   ```bash
+>   xattr -dr com.apple.quarantine /Applications/HostsSwap.app
+>   ```
+
 ## Screenshots
 
 *Illustrative screenshots, recreated with sample hosts.*
@@ -19,10 +30,7 @@ The app interface is in Italian.
 For Apple Silicon Macs (M1 or later), macOS 13+:
 [**HostsSwap-arm64.zip**](https://github.com/mg-i-roc-maz/hosts-swap/releases/latest/download/HostsSwap-arm64.zip)
 
-1. Unzip it and move `HostsSwap.app` to Applications.
-2. The app is not notarized by Apple, so macOS blocks it on first launch: go to
-   **System Settings → Privacy & Security → Open Anyway**.
-   Or run: `xattr -dr com.apple.quarantine /Applications/HostsSwap.app`
+Unzip it and move `HostsSwap.app` to Applications. To open it the first time, see the important note at the top.
 
 ## Build from source
 
@@ -51,7 +59,9 @@ Updates are not signed with an Apple certificate: they are only as trustworthy a
 ### Publishing a new version
 
 1. Bump `CFBundleShortVersionString` in `build.sh`.
-2. Run `bash release.sh` (requires an authenticated [`gh`](https://cli.github.com)).
+2. Push to `main`: GitHub Actions builds the app and publishes the release.
+
+To publish from your Mac instead: `bash release.sh` (requires an authenticated [`gh`](https://cli.github.com)).
 
 ## How it writes the file
 
